@@ -137,7 +137,7 @@ function mqttMini(onMessage){
   const whenReady=f=>ready?f():queue.push(f);
   return {
     connect,
-    publish(topic,payload){whenReady(()=>ws.send(packet(0x30,[...str(topic),...enc.encode(payload)])));},
+    publish(topic,payload){whenReady(()=>ws.send(packet(0x32,[...str(topic),0,7,...enc.encode(payload)])));},
     subscribe(topic){whenReady(()=>ws.send(packet(0x82,[0,1,...str(topic),0])));},
     close(){try{ws&&ws.close();}catch(e){}}
   };
