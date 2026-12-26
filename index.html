@@ -82,4 +82,17 @@ document.getElementById("join").onclick=()=>{
  location.href="qingyu://join?room="+encodeURIComponent(code)+(from?"&from="+encodeURIComponent(from):"");
  setTimeout(()=>{if(!document.hidden)document.getElementById("dl").scrollIntoView({behavior:"smooth"});},1800);
 };
+
+// 访问/下载计数（后台统计，页面上不显示）
+(function(){
+ const NS="qingyu-rxca-f4345266";
+ const day=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Shanghai"});
+ const hit=k=>{try{fetch("https://abacus.jasoncameron.dev/hit/"+NS+"/"+k,{mode:"no-cors",keepalive:true,cache:"no-store"}).catch(()=>{});}catch(e){}};
+ if(localStorage.getItem("qy_seen_"+day)!=="1"){
+   localStorage.setItem("qy_seen_"+day,"1");
+   hit("visit-"+day); hit("visit-total");
+ }
+ document.getElementById("dl").addEventListener("click",()=>{hit("download-"+day);hit("download-total");});
+ document.getElementById("join").addEventListener("click",()=>{hit("join-"+day);hit("join-total");});
+})();
 </script></body></html>
