@@ -84,15 +84,57 @@ document.getElementById("join").onclick=()=>{
 };
 
 // 访问/下载计数（后台统计，页面上不显示）
+// 极简 MQTT over WebSocket 客户端（只够发事件和收后台回复）
+function mqttMini(onMessage){
+  const enc=new TextEncoder(), dec=new TextDecoder();
+  let ws=null, buf=new Uint8Array(0), ready=false, queue=[];
+  const rl=n=>{const b=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;b.push(d);}while(n>0);return b;};
+  const str=s=>{const b=enc.encode(s);return [b.length>>8,b.length&255,...b];};
+  const packet=(type,payload)=>new Uint8Array([type,...rl(payload.length),...payload]);
+  function connect(cb){
+    ws=new WebSocket("wss://broker-cn.emqx.io:8084/mqtt","mqtt");
+    ws.binaryType="arraybuffer";
+    ws.onopen=()=>{
+      const cid="qy"+Math.random().toString(36).slice(2,12);
+      ws.send(packet(0x10,[...str("MQTT"),4,2,0,30,...str(cid)]));
+    };
+    ws.onmessage=e=>{
+      const data=new Uint8Array(e.data);
+      buf=new Uint8Array([...buf,...data]);
+      while(buf.length>=2){
+        let mult=1,len=0,idx=1;
+        while(idx<buf.length){const d=buf[idx++];len+=(d&127)*mult;mult*=128;if(!(d&128))break;}
+        if(buf.length<idx+len)break;
+        const type=buf[0]>>4, body=buf.slice(idx,idx+len);
+        buf=buf.slice(idx+len);
+        if(type===2){ready=true;queue.forEach(f=>f());queue=[];cb&&cb();}
+        else if(type===3){
+          const tl=(body[0]<<8)|body[1];
+          const topic=dec.decode(body.slice(2,2+tl));
+          const payload=dec.decode(body.slice(2+tl));
+          onMessage&&onMessage(topic,payload);
+        }
+      }
+    };
+    ws.onerror=()=>{};
+  }
+  const whenReady=f=>ready?f():queue.push(f);
+  return {
+    connect,
+    publish(topic,payload){whenReady(()=>ws.send(packet(0x30,[...str(topic),...enc.encode(payload)])));},
+    subscribe(topic){whenReady(()=>ws.send(packet(0x82,[0,1,...str(topic),0])));},
+    close(){try{ws&&ws.close();}catch(e){}}
+  };
+}
+
 (function(){
- const NS="qingyu-rxca-f4345266";
  const day=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Shanghai"});
- const hit=k=>{try{fetch("https://abacus.jasoncameron.dev/hit/"+NS+"/"+k,{mode:"no-cors",keepalive:true,cache:"no-store"}).catch(()=>{});}catch(e){}};
- if(localStorage.getItem("qy_seen_"+day)!=="1"){
-   localStorage.setItem("qy_seen_"+day,"1");
-   hit("visit-"+day); hit("visit-total");
+ const mq=mqttMini(null); mq.connect();
+ const hit=kind=>mq.publish("qy-stats/b1f14a9410d1/event",JSON.stringify({day,kind}));
+ if(localStorage.getItem("qy_seen2_"+day)!=="1"){
+   localStorage.setItem("qy_seen2_"+day,"1"); hit("visit");
  }
- document.getElementById("dl").addEventListener("click",()=>{hit("download-"+day);hit("download-total");});
- document.getElementById("join").addEventListener("click",()=>{hit("join-"+day);hit("join-total");});
+ document.getElementById("dl").addEventListener("click",()=>hit("download"));
+ document.getElementById("join").addEventListener("click",()=>hit("join"));
 })();
 </script></body></html>
